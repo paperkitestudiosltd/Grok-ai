@@ -27,7 +27,6 @@ def generate():
         if is_adult and MAGE_KEY:
             return generate_mage(image_data, prompt)
 
-        # Fallback / non-adult uses fal if available
         if not FAL_KEY:
             return jsonify({"error": "No FAL_KEY set"}), 500
 
@@ -64,12 +63,15 @@ def generate_mage(image_base64, prompt):
         "strength": 0.65
     }
 
-    start = requests.post(
-        "https://api.mage.space/v1/stable_diffusion_xl/generate",
-        headers=headers,
-        json=payload,
-        timeout=30
-    )
+    try:
+        start = requests.post(
+            "https://api.mage.space/v1/stable_diffusion_xl/generate",
+            headers=headers,
+            json=payload,
+            timeout=30
+        )
+    except Exception as e:
+        return jsonify({"error": f"Mage request failed: {str(e)}"}), 500
 
     if start.status_code not in (200, 202):
         return jsonify({"error": f"Mage error: {start.text}"}), 500
@@ -84,7 +86,6 @@ def generate_mage(image_base64, prompt):
     if not status_url:
         return jsonify({"error": "No status URL from Mage", "raw": data}), 500
 
-    # Poll
     for _ in range(40):
         time.sleep(3)
         try:
@@ -100,4 +101,18 @@ def generate_mage(image_base64, prompt):
                     url = result["images"][0]
                 if url:
                     return jsonify({"image_url": url, "prompt": prompt, "provider": "mage"})
-                return
+                return jsonify({"error": "No image in result", "raw": p}), 500
+            if status in ("failed", "error"):
+                return jsonify({"error": f"Generation failed: {p}"}), 500
+        except Exception:
+            continue
+
+    return jsonify({"error": "Timed out waiting for Mage"}), 500
+
+@app.route('/health', methods=['GET'])
+def health():
+    return jsonify({
+        "status": "ok",
+        "fal": "yes" if FAL_KEY else "no",
+        "mage": "yes" if MAGE_KEY else "no"
+    })
