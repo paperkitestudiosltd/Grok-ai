@@ -53,7 +53,6 @@
   .loading { text-align: center; padding: 40px 0; }
   .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .note { background: #1e1e28; border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); margin-top: 12px; }
   footer { text-align: center; font-size: 12px; color: #555; margin-top: 32px; padding-bottom: 20px; }
   input[type="file"] { display: none; }
   textarea { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 12px; color: var(--text); padding: 12px; font-size: 14px; margin-bottom: 12px; resize: vertical; }
@@ -72,7 +71,6 @@
   <div class="mode-tab" data-mode="tools">Extra</div>
 </div>
 
-<!-- 18+ Mode (default) -->
 <div class="mode-content active" id="adultMode">
   <div class="upload-area" id="uploadAreaAdult">
     <div id="uploadTextAdult">Upload photo</div>
@@ -84,7 +82,6 @@
   <textarea id="adultPrompt" placeholder="Or describe any outfit / style..."></textarea>
 </div>
 
-<!-- Presets Mode -->
 <div class="mode-content" id="presetsMode">
   <div class="upload-area" id="uploadArea">
     <div id="uploadText">Tap to upload your photo</div>
@@ -96,7 +93,6 @@
   <textarea id="customPrompt" placeholder="Or describe a custom outfit..."></textarea>
 </div>
 
-<!-- Copy Outfit Mode -->
 <div class="mode-content" id="copyMode">
   <div class="upload-area" id="uploadArea2">
     <div id="uploadText2">Upload your photo</div>
@@ -110,7 +106,6 @@
   <input type="file" id="fileInputRef" accept="image/*">
 </div>
 
-<!-- Tools Mode -->
 <div class="mode-content" id="toolsMode">
   <div class="upload-area" id="uploadAreaTools">
     <div id="uploadTextTools">Upload photo</div>
@@ -128,7 +123,7 @@
   <div id="resultContent"></div>
 </div>
 
-<footer>OutfitAI • Powered by SDXL</footer>
+<footer>OutfitAI • Powered by SDXL / Mage</footer>
 
 <script>
 const BACKEND_URL = "https://grok-ai-u8kt.onrender.com";
@@ -150,9 +145,7 @@ let toolsPhotoUrl = null;
 let adultPhotoUrl = null;
 
 const presets = ["black leather jacket", "white summer dress", "business suit", "red evening gown", "hoodie", "denim jacket", "floral dress", "tuxedo"];
-
 const tools = ["Remove background", "Enhance quality", "Studio lighting", "Black and white"];
-
 const adultOutfits = [
   "black lace lingerie", "red lace bodysuit", "sheer mesh dress", "tiny string bikini",
   "corset and stockings", "see-through top", "latex catsuit", "schoolgirl outfit",
@@ -305,7 +298,12 @@ generateBtn.addEventListener('click', async () => {
     const response = await fetch(`${BACKEND_URL}/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: originalUrl, prompt: promptUsed, strength: 0.7 })
+      body: JSON.stringify({ 
+        image: originalUrl, 
+        prompt: promptUsed, 
+        strength: 0.7,
+        is_adult: currentMode === 'adult'
+      })
     });
     const data = await response.json();
     if (data.error) throw new Error(data.error);
