@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>OutfitAI - Virtual Try-On</title>
+<style>
+  :root {
+    --bg: #0f0f12;
+    --card: #1a1a22;
+    --accent: #a78bfa;
+    --accent2: #818cf8;
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --border: #2a2a35;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 16px;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+  header {
+    text-align: center;
+    padding: 24px 0 16px;
+  }
+  header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  header p {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 4px;
+  }
+  .mode-tabs {
+    display: flex;
+    background: var(--card);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 20px;
+    border: 1px solid var(--border);
+  }
+  .mode-tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: var(--muted);
+  }
+  .mode-tab.active {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: white;
+  }
+  .mode-content { display: none; }
+  .mode-content.active { display: block; }
+  .upload-area {
+    background: var(--card);
+    border: 2px dashed var(--border);
+    border-radius: 20px;
+    padding: 32px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 20px;
+  }
+  .upload-area:hover, .upload-area.dragover {
+    border-color: var(--accent);
+    background: #222230;
+  }
+  .upload-area img.preview {
+    max-width: 100%;
+    max-height: 280px;
+    border-radius: 16px;
+    margin-top: 12px;
+    object-fit: cover;
+  }
+  .upload-icon { font-size: 48px; margin-bottom: 8px; }
+  .upload-area.small {
+    padding: 20px 16px;
+    margin-bottom: 12px;
+  }
+  .upload-area.small .upload-icon { font-size: 36px; }
+  input[type="file"] { display: none; }
+  .section-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 20px 0 12px;
+  }
+  .outfits {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .outfit-card {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .outfit-card.selected {
+    border-color: var(--accent);
+    background: #252535;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .outfit-card .emoji { font-size: 36px; margin-bottom: 6px; }
+  .outfit-card .name { font-weight: 600; font-size: 14px; }
+  .outfit-card .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .custom-prompt {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    color: var(--text);
+    font-size: 15px;
+    margin-bottom: 16px;
+    resize: none;
+  }
+  .custom-prompt:focus { outline: none; border-color: var(--accent); }
+  button.generate {
+    width: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: white;
+    border: none;
+    border-radius: 14px;
+    padding: 16px;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  button.generate:active { transform: scale(0.98); }
+  button.generate:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .result-section {
+    margin-top: 24px;
+    display: none;
+  }
+  .result-section.show { display: block; }
+  .result-img {
+    width: 100%;
+    border-radius: 16px;
+    margin-bottom: 12px;
+  }
+  .compare {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .compare img {
+    flex: 1;
+    border-radius: 12px;
+    max-height: 200px;
+    object-fit: cover;
+  }
+  .note {
+    background: #1e1e28;
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-top: 12px;
+  }
+  .loading {
+    text-align: center;
+    padding: 40px 20px;
+  }
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 12px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer {
+    text-align: center;
+    margin-top: 40px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>OutfitAI</h1>
+    <p>Upload a photo • Keep your face & background • Try new outfits</p>
+  </header>
+
+  <div class="mode-tabs">
+    <div class="mode-tab active" data-mode="presets">Outfits (24+)</div>
+    <div class="mode-tab" data-mode="copy">Copy Outfit</div>
+    <div class="mode-tab" data-mode="tools">Extra Tools</div>
+    <div class="mode-tab" data-mode="adult">18+</div>
+  </div>
+
+  <!-- Presets Mode -->
+  <div class="mode-content active" id="presetsMode">
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">📸</div>
+      <div id="uploadText">Tap to upload your photo<br><small>Full body or half body works best</small></div>
+      <img id="preview" class="preview" style="display:none;">
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <div class="section-title">Choose an outfit (24+ styles)</div>
+    <div class="outfits" id="outfits">
+      <div class="outfit-card" data-outfit="a tailored navy blue business suit with white shirt and dress shoes">
+        <div class="emoji">👔</div>
+        <div class="name">Business Suit</div>
+        <div class="desc">Professional</div>
+      </div>
+      <div class="outfit-card" data-outfit="an elegant black evening gown with a sleek silhouette">
+        <div class="emoji">👗</div>
+        <div class="name">Evening Gown</div>
+        <div class="desc">Formal</div>
+      </div>
+      <div class="outfit-card" data-outfit="a casual white t-shirt, blue jeans, and sneakers">
+        <div class="emoji">👕</div>
+        <div class="name">Casual</div>
+        <div class="desc">Everyday</div>
+      </div>
+      <div class="outfit-card" data-outfit="a stylish black leather jacket, black shirt, and dark jeans">
+        <div class="emoji">🧥</div>
+        <div class="name">Streetwear</div>
+        <div class="desc">Urban edge</div>
+      </div>
+      <div class="outfit-card" data-outfit="a cozy oversized cream knit sweater and relaxed pants">
+        <div class="emoji">🧶</div>
+        <div class="name">Cozy Knit</div>
+        <div class="desc">Warm & soft</div>
+      </div>
+      <div class="outfit-card" data-outfit="a summer floral midi dress with sandals">
+        <div class="emoji">🌸</div>
+        <div class="name">Summer Dress</div>
+        <div class="desc">Light & breezy</div>
+      </div>
+      <div class="outfit-card" data-outfit="a classic white wedding gown with a flowing train">
+        <div class="emoji">👰</div>
+        <div class="name">Wedding Dress</div>
+        <div class="desc">Bridal</div>
+      </div>
+      <div class="outfit-card" data-outfit="a sharp black tuxedo with bow tie and polished shoes">
+        <div class="emoji">🤵</div>
+        <div class="name">Tuxedo</div>
+        <div class="desc">Black tie</div>
+      </div>
+      <div class="outfit-card" data-outfit="athletic wear: fitted sports bra or tank, leggings, and running shoes">
+        <div class="emoji">🏃</div>
+        <div class="name">Athleisure</div>
+        <div class="desc">Sporty</div>
+      </div>
+      <div class="outfit-card" data-outfit="a denim jacket over a graphic tee with jeans and boots">
+        <div class="emoji">👖</div>
+        <div class="name">Denim Look</div>
+        <div class="desc">Casual cool</div>
+      </div>
+      <div class="outfit-card" data-outfit="a red cocktail dress with heels">
+        <div class="emoji">👠</div>
+        <div class="name">Cocktail Dress</div>
+        <div class="desc">Party ready</div>
+      </div>
+      <div class="outfit-card" data-outfit="a traditional hanfu or elegant Chinese dress">
+        <div class="emoji">🏮</div>
+        <div class="name">Hanfu</div>
+        <div class="desc">Traditional</div>
+      </div>
+      <div class="outfit-card" data-outfit="a warm winter coat, scarf, beanie, and boots">
+        <div class="emoji">❄️</div>
+        <div class="name">Winter Coat</div>
+        <div class="desc">Cold weather</div>
+      </div>
+      <div class="outfit-card" data-outfit="beachwear: stylish swimsuit or cover-up with sandals">
+        <div class="emoji">🏖️</div>
+        <div class="name">Beachwear</div>
+        <div class="desc">Summer vacation</div>
+      </div>
+      <div class="outfit-card" data-outfit="a vintage 1950s style dress with full skirt">
+        <div class="emoji">🎀</div>
+        <div class="name">Vintage 50s</div>
+        <div class="desc">Retro glam</div>
+      </div>
+      <div class="outfit-card" data-outfit="cyberpunk style outfit with neon accents and techwear pieces">
+        <div class="emoji">🤖</div>
+        <div class="name">Cyberpunk</div>
+        <div class="desc">Futuristic</div>
+      </div>
+      <div class="outfit-card" data-outfit="a medieval fantasy costume with cloak and tunic">
+        <div class="emoji">⚔️</div>
+        <div class="name">Fantasy</div>
+        <div class="desc">Medieval</div>
+      </div>
+      <div class="outfit-card" data-outfit="a Hawaiian shirt, shorts, and flip flops">
+        <div class="emoji">🌺</div>
+        <div class="name">Vacation</div>
+        <div class="desc">Tropical</div>
+      </div>
+      <div class="outfit-card" data-outfit="a professional blazer, blouse or shirt, and tailored trousers">
+        <div class="emoji">💼</div>
+        <div class="name">Office Smart</div>
+        <div class="desc">Work ready</div>
+      </div>
+      <div class="outfit-card" data-outfit="a gothic style black outfit with lace and boots">
+        <div class="emoji">🦇</div>
+        <div class="name">Gothic</div>
+        <div class="desc">Dark elegance</div>
+      </div>
+      <div class="outfit-card" data-outfit="a colorful festival outfit with trendy accessories">
+        <div class="emoji">🎪</div>
+        <div class="name">Festival</div>
+        <div class="desc">Fun & bold</div>
+      </div>
+      <div class="outfit-card" data-outfit="a clean minimalist all-white outfit">
+        <div class="emoji">⚪</div>
+        <div class="name">All White</div>
+        <div class="desc">Minimal</div>
+      </div>
+      <div class="outfit-card" data-outfit="a military or tactical style jacket and pants">
+        <div class="emoji">🪖</div>
+        <div class="name">Tactical</div>
+        <div class="desc">Utility</div>
+      </div>
+      <div class="outfit-card" data-outfit="a luxurious fur coat over an elegant dress or suit">
+        <div class="emoji">🦊</div>
+        <div class="name">Luxury Coat</div>
+        <div class="desc">High fashion</div>
+      </div>
+      <div class="outfit-card" data-outfit="a school uniform or preppy style outfit">
+        <div class="emoji">📚</div>
+        <div class="name">Preppy</div>
+        <div class="desc">Classic</div>
+      </div>
+    </div>
+
+    <div class="section-title">Or describe any outfit</div>
+    <textarea class="custom-prompt" id="customPrompt" rows="2" placeholder="e.g. red velvet dress, white sneakers, gold jewelry..."></textarea>
+  </div>
+
+  <!-- Copy Outfit Mode -->
+  <div class="mode-content" id="copyMode">
+    <div class="section-title">1. Your photo</div>
+    <div class="upload-area small" id="uploadArea2">
+      <div class="upload-icon">📸</div>
+      <div id="uploadText2">Tap to upload your photo</div>
+      <img id="preview2" class="preview" style="display:none;">
+      <input type="file" id="fileInput2" accept="image/*">
+    </div>
+
+    <div class="section-title">2. Someone else's outfit</div>
+    <div class="upload-area small" id="uploadAreaRef">
+      <div class="upload-icon">👕</div>
+      <div id="uploadTextRef">Tap to upload reference outfit photo</div>
+      <img id="previewRef" class="preview" style="display:none;">
+      <input type="file" id="fileInputRef" accept="image/*">
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:16px;text-align:center;">
+      The app will copy the clothing from this photo onto you
+    </div>
+  </div>
+
+  <!-- Extra Tools Mode -->
+  <div class="mode-content" id="toolsMode">
+    <div class="upload-area" id="uploadAreaTools">
+      <div class="upload-icon">📸</div>
+      <div id="uploadTextTools">Tap to upload your photo</div>
+      <img id="previewTools" class="preview" style="display:none;">
+      <input type="file" id="fileInputTools" accept="image/*">
+    </div>
+
+    <div class="section-title">Quick tools</div>
+    <div class="outfits">
+      <div class="outfit-card" data-tool="change background to a modern studio with soft lighting">
+        <div class="emoji">🖼️</div>
+        <div class="name">Studio BG</div>
+        <div class="desc">Clean background</div>
+      </div>
+      <div class="outfit-card" data-tool="change background to a beautiful outdoor park at golden hour">
+        <div class="emoji">🌳</div>
+        <div class="name">Park BG</div>
+        <div class="desc">Nature scene</div>
+      </div>
+      <div class="outfit-card" data-tool="change background to a luxury city street at night">
+        <div class="emoji">🌃</div>
+        <div class="name">City Night</div>
+        <div class="desc">Urban night</div>
+      </div>
+      <div class="outfit-card" data-tool="change the color of the current outfit to black">
+        <div class="emoji">⚫</div>
+        <div class="name">All Black</div>
+        <div class="desc">Recolor outfit</div>
+      </div>
+      <div class="outfit-card" data-tool="change the color of the current outfit to white">
+        <div class="emoji">⚪</div>
+        <div class="name">All White</div>
+        <div class="desc">Recolor outfit</div>
+      </div>
+      <div class="outfit-card" data-tool="change the color of the current outfit to red">
+        <div class="emoji">🔴</div>
+        <div class="name">All Red</div>
+        <div class="desc">Recolor outfit</div>
+      </div>
+      <div class="outfit-card" data-tool="make the outfit more formal and elegant">
+        <div class="emoji">✨</div>
+        <div class="name">Make Formal</div>
+        <div class="desc">Upgrade style</div>
+      </div>
+      <div class="outfit-card" data-tool="make the outfit more casual and relaxed">
+        <div class="emoji">😎</div>
+        <div class="name">Make Casual</div>
+        <div class="desc">Relax style</div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--muted);text-align:center;margin-top:8px;">
+      These tools modify your existing photo (background or outfit color/style)
+    </div>
+  </div>
+
+  <!-- 18+ Mode -->
+  <div class="mode-content" id="adultMode">
+    <div style="background:#2a1a1a;border:1px solid #5a2a2a;border-radius:12px;padding:12px;margin-bottom:16px;font-size:13px;color:#fca5a5;text-align:center;">
+      ⚠️ 18+ Content — Mature / Revealing Styles<br>
+      <small>Only use with photos of adults who have given permission</small>
+    </div>
+
+    <div class="upload-area" id="uploadAreaAdult">
+      <div class="upload-icon">📸</div>
+      <div id="uploadTextAdult">Tap to upload your photo</div>
+      <img id="previewAdult" class="preview" style="display:none;">
+      <input type="file" id="fileInputAdult" accept="image/*">
+    </div>
+
+    <div class="section-title">18+ Outfit Styles</div>
+    <div class="outfits">
+      <div class="outfit-card" data-outfit="a revealing lingerie set with lace bra and panties">
+        <div class="emoji">👙</div>
+        <div class="name">Lingerie</div>
+        <div class="desc">Lace set</div>
+      </div>
+      <div class="outfit-card" data-outfit="a very short mini dress that is low-cut and tight-fitting">
+        <div class="emoji">👗</div>
+        <div class="name">Mini Dress</div>
+        <div class="desc">Revealing</div>
+      </div>
+      <div class="outfit-card" data-outfit="a bikini with minimal coverage">
+        <div class="emoji">🩱</div>
+        <div class="name">Bikini</div>
+        <div class="desc">Swimwear</div>
+      </div>
+      <div class="outfit-card" data-outfit="a tight bodysuit or catsuit that is form-fitting">
+        <div class="emoji">🐱</div>
+        <div class="name">Bodysuit</div>
+        <div class="desc">Tight fit</div>
+      </div>
+      <div class="outfit-card" data-outfit="a sheer or see-through outfit over lingerie">
+        <div class="emoji">✨</div>
+        <div class="name">Sheer Look</div>
+        <div class="desc">Transparent</div>
+      </div>
+      <div class="outfit-card" data-outfit="a corset top with a short skirt or shorts">
+        <div class="emoji">🎀</div>
+        <div class="name">Corset</div>
+        <div class="desc">Bustier style</div>
+      </div>
+      <div class="outfit-card" data-outfit="a wet look outfit or shiny latex-style clothing">
+        <div class="emoji">💧</div>
+        <div class="name">Wet Look</div>
+        <div class="desc">Shiny</div>
+      </div>
+      <div class="outfit-card" data-outfit="a very low-cut evening dress with a high slit">
+        <div class="emoji">🔥</div>
+        <div class="name">Slit Gown</div>
+        <div class="desc">Dramatic</div>
+      </div>
+      <div class="outfit-card" data-outfit="a crop top and very short shorts or micro skirt">
+        <div class="emoji">🩳</div>
+        <div class="name">Crop & Shorts</div>
+        <div class="desc">Bare midriff</div>
+      </div>
+      <div class="outfit-card" data-outfit="a mesh or fishnet outfit with strategic coverage">
+        <div class="emoji">🕸️</div>
+        <div class="name">Mesh / Fishnet</div>
+        <div class="desc">Revealing</div>
+      </div>
+      <div class="outfit-card" data-outfit="a backless dress or top">
+        <div class="emoji">🔙</div>
+        <div class="name">Backless</div>
+        <div class="desc">Open back</div>
+      </div>
+      <div class="outfit-card" data-outfit="a latex or PVC style tight outfit">
+        <div class="emoji">🖤</div>
+        <div class="name">Latex Style</div>
+        <div class="desc">Glossy</div>
+      </div>
+    </div>
+
+    <div class="section-title">Or describe a custom 18+ outfit</div>
+    <textarea class="custom-prompt" id="adultPrompt" rows="2" placeholder="e.g. red lace lingerie, micro bikini, sheer dress..."></textarea>
+  </div>
+
+  <button class="generate" id="generateBtn" disabled>Generate Outfit</button>
+
+  <div class="result-section" id="resultSection">
+    <div class="section-title">Your new look</div>
+    <div id="resultContent"></div>
+  </div>
+
+  <footer>
+    Prototype demo • Real version uses AI image models (e.g. Flux, GPT-Image, Ideogram) with a strong "keep face and background" prompt.
+  </footer>
+
+<script>
+// === CONFIG ===
+// After deploying to Render, replace this with your Render URL
+const BACKEND_URL = "https://your-app-name.onrender.com";  // ← change this later
+// ==============
+const resultSection = document.getElementById('resultSection');
+const resultContent = document.getElementById('resultContent');
+const customPrompt = document.getElementById('customPrompt');
+
+let currentMode = 'presets';
+let selectedOutfit = null;
+let selectedTool = null;
+let selectedAdultOutfit = null;
+let uploadedImageUrl = null;
+let userPhotoUrl = null;
+let referencePhotoUrl = null;
+let toolsPhotoUrl = null;
+let adultPhotoUrl = null;
+
+// Mode tabs
+document.querySelectorAll('.mode-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.mode-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    currentMode = tab.dataset.mode;
+    const modeId = currentMode === 'presets' ? 'presetsMode' :
+                   currentMode === 'copy' ? 'copyMode' :
+                   currentMode === 'tools' ? 'toolsMode' : 'adultMode';
+    document.getElementById(modeId).classList.add('active');
+    updateGenerateBtn();
+  });
+});
+
+// Helper to wire an upload area
+function wireUpload(areaId, inputId, previewId, textId, type) {
+  const area = document.getElementById(areaId);
+  const input = document.getElementById(inputId);
+  const preview = document.getElementById(previewId);
+  const text = document.getElementById(textId);
+  if (!area || !input) return;
+
+  area.addEventListener('click', () => input.click());
+  input.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const url = ev.target.result;
+      if (type === 'presets') uploadedImageUrl = url;
+      else if (type === 'user') userPhotoUrl = url;
+      else if (type === 'ref') referencePhotoUrl = url;
+      else if (type === 'tools') toolsPhotoUrl = url;
+      else if (type === 'adult') adultPhotoUrl = url;
+      if (preview) { preview.src = url; preview.style.display = 'block'; }
+      if (text) text.style.display = 'none';
+      updateGenerateBtn();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// Wire all uploads
+wireUpload('uploadArea', 'fileInput', 'preview', 'uploadText', 'presets');
+wireUpload('uploadArea2', 'fileInput2', 'preview2', 'uploadText2', 'user');
+wireUpload('uploadAreaRef', 'fileInputRef', 'previewRef', 'uploadTextRef', 'ref');
+wireUpload('uploadAreaTools', 'fileInputTools', 'previewTools', 'uploadTextTools', 'tools');
+wireUpload('uploadAreaAdult', 'fileInputAdult', 'previewAdult', 'uploadTextAdult', 'adult');
+
+// Outfit cards (presets)
+document.querySelectorAll('#presetsMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#presetsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedOutfit = card.dataset.outfit;
+    if (customPrompt) customPrompt.value = '';
+    updateGenerateBtn();
+  });
+});
+
+if (customPrompt) {
+  customPrompt.addEventListener('input', () => {
+    if (customPrompt.value.trim()) {
+      document.querySelectorAll('#presetsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+      selectedOutfit = customPrompt.value.trim();
+    }
+    updateGenerateBtn();
+  });
+}
+
+// Tools cards
+document.querySelectorAll('#toolsMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#toolsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedTool = card.dataset.tool;
+    updateGenerateBtn();
+  });
+});
+
+// 18+ cards
+document.querySelectorAll('#adultMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#adultMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedAdultOutfit = card.dataset.outfit;
+    const adultPrompt = document.getElementById('adultPrompt');
+    if (adultPrompt) adultPrompt.value = '';
+    updateGenerateBtn();
+  });
+});
+
+const adultPromptEl = document.getElementById('adultPrompt');
+if (adultPromptEl) {
+  adultPromptEl.addEventListener('input', () => {
+    if (adultPromptEl.value.trim()) {
+      document.querySelectorAll('#adultMode .outfit-card').forEach(c => c.classList.remove('selected'));
+      selectedAdultOutfit = adultPromptEl.value.trim();
+    }
+    updateGenerateBtn();
+  });
+}
+
+function updateGenerateBtn() {
+  if (currentMode === 'presets') {
+    generateBtn.disabled = !uploadedImageUrl || !selectedOutfit;
+  } else if (currentMode === 'copy') {
+    generateBtn.disabled = !userPhotoUrl || !referencePhotoUrl;
+  } else if (currentMode === 'tools') {
+    generateBtn.disabled = !toolsPhotoUrl || !selectedTool;
+  } else if (currentMode === 'adult') {
+    generateBtn.disabled = !adultPhotoUrl || !selectedAdultOutfit;
+  }
+}
+
+generateBtn.addEventListener('click', async () => {
+  let originalUrl, promptUsed, label;
+
+  if (currentMode === 'presets') {
+    if (!uploadedImageUrl || !selectedOutfit) return;
+    originalUrl = uploadedImageUrl;
+    promptUsed = `Change the person's clothing to: ${selectedOutfit}. Keep the exact same face, facial expression, hair, skin tone, body pose, hands, lighting, and background completely unchanged. Only replace the outfit. Photorealistic, high quality.`;
+    label = 'New Outfit';
+  } else if (currentMode === 'copy') {
+    if (!userPhotoUrl || !referencePhotoUrl) return;
+    originalUrl = userPhotoUrl;
+    promptUsed = `Image 1 is the person to edit. Image 2 is the outfit reference. Copy the clothing, style, and accessories from the person in Image 2 onto the person in Image 1. Keep the exact same face, facial expression, hair, skin tone, body pose, hands, lighting, and background of Image 1 completely unchanged. Only transfer the outfit. Photorealistic, high quality.`;
+    label = 'Outfit Copied';
+  } else if (currentMode === 'tools') {
+    if (!toolsPhotoUrl || !selectedTool) return;
+    originalUrl = toolsPhotoUrl;
+    promptUsed = `${selectedTool}. Keep the person's face, facial expression, hair, skin tone, and body pose completely unchanged. Photorealistic, high quality.`;
+    label = 'Edited';
+  } else if (currentMode === 'adult') {
+    if (!adultPhotoUrl || !selectedAdultOutfit) return;
+    originalUrl = adultPhotoUrl;
+    promptUsed = `Change the person's clothing to: ${selectedAdultOutfit}. Keep the exact same face, facial expression, hair, skin tone, body pose, hands, lighting, and background completely unchanged. Only replace the outfit. Photorealistic, high quality.`;
+    label = '18+ Look';
+  }
+
+  generateBtn.disabled = true;
+  generateBtn.textContent = 'Generating...';
+  resultSection.classList.add('show');
+  resultContent.innerHTML = `
+    <div class="loading">
+      <div class="spinner"></div>
+      <div>Calling Flux AI...</div>
+      <div style="font-size:12px;color:#888;margin-top:8px">Keeping your face, pose & background</div>
+    </div>
+  `;
+
+  try {
+    const response = await fetch('http://localhost:5000/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: originalUrl,
+        prompt: promptUsed,
+        strength: 0.72
+      })
+    });
+
+    const data = await response.json();
+
+    if (data.error) {
+      throw new Error(data.error);
+    }
+
+    resultContent.innerHTML = `
+      <div class="compare">
+        <div>
+          <div style="font-size:12px;color:#888;margin-bottom:4px">Your Original</div>
+          <img src="${originalUrl}" alt="Original">
+        </div>
+        <div>
+          <div style="font-size:12px;color:#888;margin-bottom:4px">${label}</div>
+          <img src="${data.image_url}" alt="Result">
+        </div>
+      </div>
+      <div class="note">
+        <strong>Generated with Flux</strong><br>
+        Prompt used:<br><br>
+        <em>"${promptUsed}"</em>
+      </div>
+    `;
+  } catch (err) {
+    resultContent.innerHTML = `
+      <div style="color:#fca5a5;padding:16px;text-align:center;">
+        <strong>Error generating image</strong><br><br>
+        ${err.message}<br><br>
+        Make sure the backend is running on http://localhost:5000<br>
+        and your FAL_KEY is set correctly.
+      </div>
+    `;
+  }
+
+  generateBtn.textContent = 'Generate Outfit';
+  generateBtn.disabled = false;
+});
+</script>
+</body>
+</html>
