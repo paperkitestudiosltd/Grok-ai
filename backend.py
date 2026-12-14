@@ -6,7 +6,6 @@ import fal_client
 app = Flask(__name__)
 CORS(app)
 
-# Explicitly set the key for fal_client
 FAL_KEY = os.environ.get("FAL_KEY")
 if FAL_KEY:
     os.environ["FAL_KEY"] = FAL_KEY
@@ -26,14 +25,15 @@ def generate():
         if image_data.startswith('data:'):
             image_data = image_data.split(',', 1)[1]
 
+        # More permissive SDXL model
         result = fal_client.subscribe(
-            "fal-ai/flux/dev/image-to-image",
+            "fal-ai/fast-sdxl",
             arguments={
                 "image_url": f"data:image/jpeg;base64,{image_data}",
                 "prompt": prompt,
                 "strength": strength,
-                "num_inference_steps": 28,
-                "guidance_scale": 3.5,
+                "num_inference_steps": 30,
+                "guidance_scale": 7.5,
                 "num_images": 1,
                 "enable_safety_checker": False,
             },
@@ -49,7 +49,7 @@ def generate():
 @app.route('/health', methods=['GET'])
 def health():
     key_status = "set" if os.environ.get("FAL_KEY") else "missing"
-    return jsonify({"status": "ok", "fal_key": key_status})
+    return jsonify({"status": "ok", "fal_key": key_status, "model": "fast-sdxl"})
 
 if __name__ == '__main__':
     print("Starting OutfitAI backend...")
