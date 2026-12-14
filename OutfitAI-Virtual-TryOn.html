@@ -53,4 +53,276 @@
   .loading { text-align: center; padding: 40px 0; }
   .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .note { background: #1e1e28;
+  .note { background: #1e1e28; border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+  footer { text-align: center; font-size: 12px; color: #555; margin-top: 32px; padding-bottom: 20px; }
+  input[type="file"] { display: none; }
+  textarea { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 12px; color: var(--text); padding: 12px; font-size: 14px; margin-bottom: 12px; resize: vertical; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OutfitAI</h1>
+  <p>Virtual Try-On • 18+</p>
+</header>
+
+<div class="mode-tabs">
+  <div class="mode-tab active" data-mode="adult">18+</div>
+  <div class="mode-tab" data-mode="presets">Outfits</div>
+  <div class="mode-tab" data-mode="copy">Copy Outfit</div>
+  <div class="mode-tab" data-mode="tools">Extra</div>
+</div>
+
+<!-- 18+ Mode (default) -->
+<div class="mode-content active" id="adultMode">
+  <div class="upload-area" id="uploadAreaAdult">
+    <div id="uploadTextAdult">Upload photo</div>
+    <img id="previewAdult" alt="preview">
+  </div>
+  <input type="file" id="fileInputAdult" accept="image/*">
+  <div class="section-title">18+ Outfits</div>
+  <div class="outfit-grid" id="adultGrid"></div>
+  <textarea id="adultPrompt" placeholder="Or describe any outfit / style..."></textarea>
+</div>
+
+<!-- Presets Mode -->
+<div class="mode-content" id="presetsMode">
+  <div class="upload-area" id="uploadArea">
+    <div id="uploadText">Tap to upload your photo</div>
+    <img id="preview" alt="preview">
+  </div>
+  <input type="file" id="fileInput" accept="image/*">
+  <div class="section-title">Choose an outfit</div>
+  <div class="outfit-grid" id="outfitGrid"></div>
+  <textarea id="customPrompt" placeholder="Or describe a custom outfit..."></textarea>
+</div>
+
+<!-- Copy Outfit Mode -->
+<div class="mode-content" id="copyMode">
+  <div class="upload-area" id="uploadArea2">
+    <div id="uploadText2">Upload your photo</div>
+    <img id="preview2" alt="preview">
+  </div>
+  <input type="file" id="fileInput2" accept="image/*">
+  <div class="upload-area" id="uploadAreaRef">
+    <div id="uploadTextRef">Upload reference outfit photo</div>
+    <img id="previewRef" alt="preview">
+  </div>
+  <input type="file" id="fileInputRef" accept="image/*">
+</div>
+
+<!-- Tools Mode -->
+<div class="mode-content" id="toolsMode">
+  <div class="upload-area" id="uploadAreaTools">
+    <div id="uploadTextTools">Upload photo</div>
+    <img id="previewTools" alt="preview">
+  </div>
+  <input type="file" id="fileInputTools" accept="image/*">
+  <div class="section-title">Extra tools</div>
+  <div class="outfit-grid" id="toolsGrid"></div>
+</div>
+
+<button class="generate" id="generateBtn" disabled>Generate Outfit</button>
+
+<div class="result-section" id="resultSection">
+  <div class="section-title">Your new look</div>
+  <div id="resultContent"></div>
+</div>
+
+<footer>OutfitAI • Powered by SDXL</footer>
+
+<script>
+const BACKEND_URL = "https://grok-ai-u8kt.onrender.com";
+
+const resultSection = document.getElementById('resultSection');
+const resultContent = document.getElementById('resultContent');
+const customPrompt = document.getElementById('customPrompt');
+const adultPromptEl = document.getElementById('adultPrompt');
+const generateBtn = document.getElementById('generateBtn');
+
+let currentMode = 'adult';
+let selectedOutfit = null;
+let selectedTool = null;
+let selectedAdultOutfit = null;
+let uploadedImageUrl = null;
+let userPhotoUrl = null;
+let referencePhotoUrl = null;
+let toolsPhotoUrl = null;
+let adultPhotoUrl = null;
+
+const presets = ["black leather jacket", "white summer dress", "business suit", "red evening gown", "hoodie", "denim jacket", "floral dress", "tuxedo"];
+
+const tools = ["Remove background", "Enhance quality", "Studio lighting", "Black and white"];
+
+const adultOutfits = [
+  "black lace lingerie", "red lace bodysuit", "sheer mesh dress", "tiny string bikini",
+  "corset and stockings", "see-through top", "latex catsuit", "schoolgirl outfit",
+  "nurse lingerie", "leather harness", "micro bikini", "open silk robe",
+  "thong and bra set", "fishnet bodysuit", "wet look dress", "bondage outfit",
+  "transparent dress", "sexy maid outfit", "bunny costume", "sheer nightgown"
+];
+
+function populateGrid(containerId, items, dataAttr) {
+  const grid = document.getElementById(containerId);
+  if (!grid) return;
+  grid.innerHTML = items.map(item => `<div class="outfit-card" data-${dataAttr}="${item}">${item}</div>`).join('');
+}
+
+populateGrid('outfitGrid', presets, 'outfit');
+populateGrid('toolsGrid', tools, 'tool');
+populateGrid('adultGrid', adultOutfits, 'outfit');
+
+function updateGenerateBtn() {
+  let ready = false;
+  if (currentMode === 'presets') ready = uploadedImageUrl && selectedOutfit;
+  else if (currentMode === 'copy') ready = userPhotoUrl && referencePhotoUrl;
+  else if (currentMode === 'tools') ready = toolsPhotoUrl && selectedTool;
+  else if (currentMode === 'adult') ready = adultPhotoUrl && selectedAdultOutfit;
+  generateBtn.disabled = !ready;
+}
+
+document.querySelectorAll('.mode-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.mode-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    currentMode = tab.dataset.mode;
+    const modeId = currentMode === 'presets' ? 'presetsMode' :
+                   currentMode === 'copy' ? 'copyMode' :
+                   currentMode === 'tools' ? 'toolsMode' : 'adultMode';
+    document.getElementById(modeId).classList.add('active');
+    updateGenerateBtn();
+  });
+});
+
+function wireUpload(areaId, inputId, previewId, textId, type) {
+  const area = document.getElementById(areaId);
+  const input = document.getElementById(inputId);
+  const preview = document.getElementById(previewId);
+  const text = document.getElementById(textId);
+  if (!area || !input) return;
+  area.addEventListener('click', () => input.click());
+  input.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const url = ev.target.result;
+      if (type === 'presets') uploadedImageUrl = url;
+      else if (type === 'user') userPhotoUrl = url;
+      else if (type === 'ref') referencePhotoUrl = url;
+      else if (type === 'tools') toolsPhotoUrl = url;
+      else if (type === 'adult') adultPhotoUrl = url;
+      if (preview) { preview.src = url; preview.style.display = 'block'; }
+      if (text) text.style.display = 'none';
+      updateGenerateBtn();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+wireUpload('uploadArea', 'fileInput', 'preview', 'uploadText', 'presets');
+wireUpload('uploadArea2', 'fileInput2', 'preview2', 'uploadText2', 'user');
+wireUpload('uploadAreaRef', 'fileInputRef', 'previewRef', 'uploadTextRef', 'ref');
+wireUpload('uploadAreaTools', 'fileInputTools', 'previewTools', 'uploadTextTools', 'tools');
+wireUpload('uploadAreaAdult', 'fileInputAdult', 'previewAdult', 'uploadTextAdult', 'adult');
+
+document.querySelectorAll('#presetsMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#presetsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedOutfit = card.dataset.outfit;
+    if (customPrompt) customPrompt.value = '';
+    updateGenerateBtn();
+  });
+});
+
+document.querySelectorAll('#toolsMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#toolsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedTool = card.dataset.tool;
+    updateGenerateBtn();
+  });
+});
+
+document.querySelectorAll('#adultMode .outfit-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('#adultMode .outfit-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedAdultOutfit = card.dataset.outfit;
+    if (adultPromptEl) adultPromptEl.value = '';
+    updateGenerateBtn();
+  });
+});
+
+if (adultPromptEl) {
+  adultPromptEl.addEventListener('input', () => {
+    if (adultPromptEl.value.trim()) {
+      document.querySelectorAll('#adultMode .outfit-card').forEach(c => c.classList.remove('selected'));
+      selectedAdultOutfit = adultPromptEl.value.trim();
+    }
+    updateGenerateBtn();
+  });
+}
+
+if (customPrompt) {
+  customPrompt.addEventListener('input', () => {
+    if (customPrompt.value.trim()) {
+      document.querySelectorAll('#presetsMode .outfit-card').forEach(c => c.classList.remove('selected'));
+      selectedOutfit = customPrompt.value.trim();
+    }
+    updateGenerateBtn();
+  });
+}
+
+generateBtn.addEventListener('click', async () => {
+  let originalUrl, promptUsed, label;
+
+  if (currentMode === 'presets') {
+    originalUrl = uploadedImageUrl;
+    promptUsed = `Change clothing to ${selectedOutfit}. Keep face, pose, background unchanged. Photorealistic.`;
+    label = 'New Outfit';
+  } else if (currentMode === 'copy') {
+    originalUrl = userPhotoUrl;
+    promptUsed = `Copy the outfit from the reference onto this person. Keep face and background the same. Photorealistic.`;
+    label = 'Outfit Copied';
+  } else if (currentMode === 'tools') {
+    originalUrl = toolsPhotoUrl;
+    promptUsed = `${selectedTool}. Keep face and pose. Photorealistic.`;
+    label = 'Edited';
+  } else if (currentMode === 'adult') {
+    originalUrl = adultPhotoUrl;
+    promptUsed = `The person is wearing ${selectedAdultOutfit}. Keep the exact same face, expression, hair, skin, pose, lighting and background. Only change the clothing. Highly detailed, photorealistic.`;
+    label = '18+ Look';
+  }
+
+  generateBtn.disabled = true;
+  generateBtn.textContent = 'Generating...';
+  resultSection.classList.add('show');
+  resultContent.innerHTML = `<div class="loading"><div class="spinner"></div><div>Generating...</div></div>`;
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: originalUrl, prompt: promptUsed, strength: 0.7 })
+    });
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+
+    resultContent.innerHTML = `
+      <div class="compare">
+        <div><div style="font-size:12px;color:#888;margin-bottom:4px">Original</div><img src="${originalUrl}"></div>
+        <div><div style="font-size:12px;color:#888;margin-bottom:4px">${label}</div><img src="${data.image_url}"></div>
+      </div>
+    `;
+  } catch (err) {
+    resultContent.innerHTML = `<div style="color:#fca5a5;padding:16px;text-align:center;">Error: ${err.message}</div>`;
+  }
+
+  generateBtn.textContent = 'Generate Outfit';
+  generateBtn.disabled = false;
+});
+</script>
+</body>
+</html>
