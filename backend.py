@@ -58,9 +58,9 @@ def generate_mage(image_base64, prompt):
     }
 
     payload = {
-        "prompt": prompt,
-        "image": f"data:image/jpeg;base64,{image_base64}",
-        "strength": 0.65
+    "prompt": f"Photorealistic photo of the same woman wearing {prompt}. Exact same face, same facial features, same expression, same pose, same background. Only change the clothing. High quality, detailed.",
+    "image": f"data:image/jpeg;base64,{image_base64}",
+    "strength": 0.45
     }
 
     try:
